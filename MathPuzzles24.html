@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>抽卡倒計時系統</title>
+    <style>
+        :root {
+            --card-width: 120px;
+            --card-height: 180px;
+            --primary-color: #2c3e50;
+            --accent-color: #e74c3c; /* 紅色警告色 */
+            --timer-normal: #27ae60; /* 綠色正常色 */
+        }
+
+        body {
+            font-family: 'Microsoft JhengHei', sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        h1 {
+            color: var(--primary-color);
+            margin: 0 0 20px 0;
+        }
+
+        /* --- 倒計時器樣式 --- */
+        .timer-display {
+            font-size: 3rem;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+            background: #fff;
+            padding: 10px 30px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            color: var(--timer-normal);
+            border: 3px solid var(--timer-normal);
+            transition: all 0.3s ease;
+        }
+
+        /* 最後5秒警告樣式 */
+        .timer-display.warning {
+            color: var(--accent-color);
+            border-color: var(--accent-color);
+            animation: pulse 0.5s infinite alternate;
+        }
+
+        /* 時間到樣式 */
+        .timer-display.time-up {
+            background-color: var(--accent-color);
+            color: white;
+        }
+
+        @keyframes pulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.05); }
+        }
+
+        /* --- 按鈕區域 --- */
+        .control-panel {
+            margin-bottom: 30px;
+            display: flex;
+            gap: 20px;
+        }
+
+        button {
+            padding: 12px 30px;
+            font-size: 18px;
+            cursor: pointer;
+            border: none;
+            border-radius: 50px;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            font-weight: bold;
+        }
+
+        #drawBtn {
+            background-color: var(--primary-color);
+            color: white;
+        }
+        #drawBtn:hover { background-color: #34495e; transform: translateY(-2px); }
+        #drawBtn:disabled { background-color: #bdc3c7; cursor: not-allowed; transform: none; }
+
+        #resetBtn {
+            background-color: white;
+            color: var(--primary-color);
+            border: 2px solid var(--primary-color);
+        }
+        #resetBtn:hover { background-color: #ecf0f1; }
+
+        /* --- 卡片容器 --- */
+        .cards-container {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            flex-wrap: wrap;
+            perspective: 1000px;
+            min-height: var(--card-height);
+            width: 100%;
+            max-width: 800px;
+        }
+
+        /* 卡片本體 */
+        .card {
+            width: var(--card-width);
+            height: var(--card-height);
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform: rotateY(180deg); /* 初始背面 */
+        }
+
+        .card.flipped {
+            transform: rotateY(0deg);
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .card-front {
+            background: white;
+            color: var(--primary-color);
+            font-size: 3rem;
+            font-weight: bold;
+            border: 4px solid var(--primary-color);
+            transform: rotateY(0deg);
+        }
+
+        .card-back {
+            background-color: var(--primary-color);
+            /* 格紋圖案 */
+            background-image: 
+                linear-gradient(135deg, #34495e 25%, transparent 25%), 
+                linear-gradient(225deg, #34495e 25%, transparent 25%), 
+                linear-gradient(45deg, #34495e 25%, transparent 25%), 
+                linear-gradient(315deg, #34495e 25%, transparent 25%);
+            background-position: 10px 0, 10px 0, 0 0, 0 0;
+            background-size: 20px 20px;
+            background-repeat: repeat;
+            color: white;
+            transform: rotateY(180deg);
+        }
+
+        @media (max-width: 600px) {
+            :root { --card-width: 70px; --card-height: 100px; }
+            .card-front { font-size: 2rem; border-width: 2px; }
+            .timer-display { font-size: 2rem; padding: 8px 20px; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>從1~20個號碼中隨機抽取4個</h1>
+
+    <!-- 倒計時顯示器 -->
+    <div id="timerDisplay" class="timer-display">02:00</div>
+
+    <div class="control-panel">
+        <button id="drawBtn" onclick="startDraw()">抽取四張</button>
+        <button id="resetBtn" onclick="resetGame()">重新開始</button>
+    </div>
+
+    <div class="cards-container" id="board">
+        <p id="placeholder" style="color: #7f8c8d; margin-top: 50px;">點擊按鈕開始計時並抽卡</p>
+    </div>
+
+    <script>
+        const drawBtn = document.getElementById('drawBtn');
+        const board = document.getElementById('board');
+        const placeholder = document.getElementById('placeholder');
+        const timerDisplay = document.getElementById('timerDisplay');
+
+        let timerInterval = null;
+        let totalSeconds = 120; // 2分鐘
+
+        // --- 音效產生器 (無需外部文件) ---
+        // 使用 Web Audio API 產生簡單的嗶嗶聲
+        function playAlertSound() {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContext) return;
+                
+                const ctx = new AudioContext();
+                const osc = ctx.createOscillator();
+                const gainNode = ctx.createGain();
+
+                osc.type = 'square'; // 波形類型
+                osc.frequency.setValueAtTime(440, ctx.currentTime); // A4 音調
+                osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.1); // 音調上升
+
+                gainNode.gain.setValueAtTime(0.1, ctx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.5);
+
+                osc.connect(gainNode);
+                gainNode.connect(ctx.destination);
+
+                osc.start();
+                osc.stop(ctx.currentTime + 0.5);
+            } catch (e) {
+                console.error("Audio play failed", e);
+            }
+        }
+
+        // --- 倒計時邏輯 ---
+        function updateTimerDisplay(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            timerDisplay.textContent = 
+                `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function startTimer() {
+            // 重置時間與樣式
+            totalSeconds = 120;
+            updateTimerDisplay(totalSeconds);
+            timerDisplay.classList.remove('warning', 'time-up');
+
+            if (timerInterval) clearInterval(timerInterval);
+
+            timerInterval = setInterval(() => {
+                totalSeconds--;
+                updateTimerDisplay(totalSeconds);
+
+                // 剩下 5 秒變色
+                if (totalSeconds <= 5 && totalSeconds > 0) {
+                    timerDisplay.classList.add('warning');
+                }
+
+                // 時間到
+                if (totalSeconds <= 0) {
+                    clearInterval(timerInterval);
+                    timerDisplay.classList.remove('warning');
+                    timerDisplay.classList.add('time-up');
+                    timerDisplay.textContent = "時間到!";
+                    playAlertSound(); // 播放聲音
+                }
+            }, 1000);
+        }
+
+        // --- 抽卡邏輯 ---
+        function getRandomNumbers() {
+            let pool = [];
+            for (let i = 1; i <= 20; i++) {
+                pool.push(i);
+            }
+            // Fisher-Yates 洗牌
+            for (let i = pool.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [pool[i], pool[j]] = [pool[j], pool[i]];
+            }
+            return pool.slice(0, 4);
+        }
+
+        function startDraw() {
+            // 1. 啟動倒計時
+            startTimer();
+
+            // 2. 處理介面
+            drawBtn.disabled = true;
+            if(placeholder) placeholder.style.display = 'none';
+            board.innerHTML = '';
+
+            // 3. 產生卡片
+            const numbers = getRandomNumbers();
+            // numbers.sort((a, b) => a - b); // 如需排序請取消註解
+
+            numbers.forEach((num, index) => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                
+                card.innerHTML = `
+                    <div class="card-face card-front">${num}</div>
+                    <div class="card-face card-back"></div>
+                `;
+                
+                board.appendChild(card);
+
+                // 翻牌動畫
+                setTimeout(() => {
+                    card.classList.add('flipped');
+                }, 100 + (index * 300));
+            });
+        }
+
+        function resetGame() {
+            // 停止計時器
+            if (timerInterval) clearInterval(timerInterval);
+            
+            // 重置時間顯示
+            updateTimerDisplay(120);
+            timerDisplay.classList.remove('warning', 'time-up');
+
+            // 卡片翻回背面
+            const cards = document.querySelectorAll('.card');
+            if (cards.length > 0) {
+                cards.forEach((card, index) => {
+                    setTimeout(() => {
+                        card.classList.remove('flipped');
+                    }, index * 100);
+                });
+
+                setTimeout(() => {
+                    board.innerHTML = '';
+                    if(placeholder) {
+                        placeholder.style.display = 'block';
+                        board.appendChild(placeholder);
+                    }
+                    drawBtn.disabled = false;
+                }, 1000);
+            } else {
+                // 如果沒有卡片，直接重置按鈕
+                drawBtn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
